@@ -1,0 +1,6 @@
+version: '2.12.7'
+prefix: '/opt/local'
+ports:
+  - name: gmake
+  - name: libarchive
+  - name: openssl
