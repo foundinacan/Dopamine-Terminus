@@ -109,6 +109,37 @@ jobs:
             cd Application/Dopamine/Resources
             ./download_bootstraps.sh
 
+      - name: Prepare iOS libarchive
+        run: |
+          set -euo pipefail
+          BOOTSTRAP="$GITHUB_WORKSPACE/Application/Dopamine/Resources/bootstrap_1900.tar.zst"
+          DEST="$RUNNER_TEMP/ios-bootstrap"
+          mkdir -p "$DEST"
+          MEMBER="$(zstd -dc "$BOOTSTRAP" | tar -tf - | grep -E '(^|/)usr/lib/libarchive[^/]*\\.dylib
+
+      - name: Upload Artifact
+        id: dopamine-latest-upload
+        uses: actions/upload-artifact@main
+        with:
+          name: Dopamine
+          path: |
+            ${{ github.workspace }}/Application/Dopamine.ipa
+ | head -n 1)"
+          if [ -z "$MEMBER" ]; then
+            echo "No iOS libarchive dylib found in bootstrap_1900.tar.zst"
+            exit 1
+          fi
+          zstd -dc "$BOOTSTRAP" | tar -xf - -C "$DEST" "$MEMBER"
+          LIB="$(find "$DEST" -name 'libarchive*.dylib' -type f -print -quit)"
+          if [ -z "$LIB" ]; then
+            echo "Failed to extract iOS libarchive"
+            exit 1
+          fi
+          echo "IOS_BOOTSTRAP_LIB_DIR=$(dirname "$LIB")" >> "$GITHUB_ENV"
+          echo "Using iOS libarchive: $LIB"
+          file "$LIB"
+          lipo -info "$LIB"
+
       - name: Build
         run: |
           set -x
