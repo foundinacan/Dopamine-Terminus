@@ -47,6 +47,8 @@ jobs:
         run: |
           echo "/opt/local/bin" >> "$GITHUB_PATH"
           echo "/opt/local/sbin" >> "$GITHUB_PATH"
+          echo "CPATH=/opt/local/include:${CPATH}" >> "$GITHUB_ENV"
+          echo "LIBRARY_PATH=/opt/local/lib:${LIBRARY_PATH}" >> "$GITHUB_ENV"
 
       - name: Install Procursus
         uses: dhinakg/procursus-action@main
