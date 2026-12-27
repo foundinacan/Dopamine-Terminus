@@ -115,7 +115,7 @@ jobs:
           BOOTSTRAP="$GITHUB_WORKSPACE/Application/Dopamine/Resources/bootstrap_1900.tar.zst"
           DEST="$RUNNER_TEMP/ios-bootstrap"
           mkdir -p "$DEST"
-          MEMBER="$(zstd -dc "$BOOTSTRAP" | tar -tf - | grep -E '(^|/)usr/lib/libarchive[^/]*[.]dylib' | head -n 1)"
+          MEMBER="$(zstd -dc "$BOOTSTRAP" | tar -tf - | grep -E '(^|/)usr/lib/libarchive[^/]*[.]dylib' | head -n 1 || true)"
           if [ -z "$MEMBER" ]; then
             echo "No iOS libarchive dylib found in bootstrap_1900.tar.zst"
             exit 1
