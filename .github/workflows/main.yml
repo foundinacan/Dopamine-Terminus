@@ -135,7 +135,6 @@ jobs:
               cmake -G Ninja -S "$SRC" -B "$DEST/build-$ARCH" \
                 -DCMAKE_SYSTEM_NAME=iOS \
                 -DCMAKE_SYSTEM_PROCESSOR=arm64 \
-                -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY \
                 -DCMAKE_OSX_SYSROOT="$SDK" \
                 -DCMAKE_OSX_ARCHITECTURES="$ARCH" \
                 -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 \
