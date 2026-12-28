@@ -121,8 +121,31 @@ jobs:
           curl -fL --retry 3 "$BASE_URL/libarchive-dev_3.7.2_iphoneos-arm64.deb" -o libarchive-dev.deb
 
           mkdir runtime dev
-          (cd runtime && ar -x ../libarchive13.deb && tar -xf data.tar.xz)
-          (cd dev && ar -x ../libarchive-dev.deb && tar -xf data.tar.xz)
+          extract_deb() {
+            local package="$1"
+            local destination="$2"
+            mkdir -p "$destination"
+            (
+              cd "$destination"
+              ar -x "$package"
+              DATA_ARCHIVE="$(find . -maxdepth 1 -name 'data.tar.*' -print -quit)"
+              if [ -z "$DATA_ARCHIVE" ]; then
+                echo "No data.tar archive found in $package"
+                ar -t "$package"
+                exit 1
+              fi
+              case "$DATA_ARCHIVE" in
+                *.tar.zst) zstd -dc "$DATA_ARCHIVE" | tar -xf - ;;
+                *.tar.xz)  xz -dc "$DATA_ARCHIVE" | tar -xf - ;;
+                *.tar.gz)  gzip -dc "$DATA_ARCHIVE" | tar -xf - ;;
+                *.tar)     tar -xf "$DATA_ARCHIVE" ;;
+                *) echo "Unsupported Debian archive format: $DATA_ARCHIVE"; exit 1 ;;
+              esac
+            )
+          }
+
+          extract_deb "$DEST/libarchive13.deb" "$DEST/runtime"
+          extract_deb "$DEST/libarchive-dev.deb" "$DEST/dev"
 
           LIB="$(find "$DEST/runtime" -name 'libarchive*.dylib' -type f -print -quit)"
           if [ -z "$LIB" ]; then
