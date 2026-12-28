@@ -141,7 +141,10 @@ jobs:
               -DENABLE_OPENSSL=OFF \
               -DENABLE_LIBXML2=OFF \
               -DENABLE_EXPAT=OFF \
-              -DENABLE_ICONV=OFF
+              -DENABLE_ICONV=OFF \
+              -DENABLE_LIBB2=OFF \
+              -DENABLE_PCREPOSIX=OFF \
+              -DENABLE_LIBGCC=OFF
             cmake --build "$DEST/build-$ARCH" --config Release --parallel "$(sysctl -n hw.logicalcpu)"
             cmake --install "$DEST/build-$ARCH" --prefix "$DEST/install-$ARCH"
             test -f "$DEST/install-$ARCH/lib/libarchive.a"
@@ -156,7 +159,14 @@ jobs:
           cp -R "$DEST/install-arm64/include/." "$DEST/universal/include/"
           echo "IOS_LIBARCHIVE_DIR=$DEST/universal" >> "$GITHUB_ENV"
           echo "Built universal static libarchive:"
+          lipo -verify_arch arm64 arm64e "$DEST/universal/lib/libarchive.a"
           lipo -info "$DEST/universal/lib/libarchive.a"
+          OPENSSL_CFLAGS="$(pkg-config --cflags libcrypto)"
+          echo "ChOma OpenSSL flags: $OPENSSL_CFLAGS"
+          if echo "$OPENSSL_CFLAGS" | grep -q "/usr/local/Cellar"; then
+            echo "Homebrew OpenSSL path leaked into the build environment"
+            exit 1
+          fi
       - name: Build
         run: |
           set -x
