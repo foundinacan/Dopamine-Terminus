@@ -5,3 +5,5 @@ ports:
   - name: libarchive
   - name: openssl
   - name: zstd
+  - name: cmake
+  - name: pkgconfig
