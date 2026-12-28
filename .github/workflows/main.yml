@@ -112,20 +112,31 @@ jobs:
       - name: Prepare iOS libarchive
         run: |
           set -euo pipefail
-          BOOTSTRAP="$GITHUB_WORKSPACE/Application/Dopamine/Resources/bootstrap_1900.tar.zst"
-          DEST="$RUNNER_TEMP/ios-bootstrap"
+          DEST="$RUNNER_TEMP/ios-libarchive"
           mkdir -p "$DEST"
-          MEMBER="$(zstd -dc "$BOOTSTRAP" | tar -tf - | grep -E '(^|/)usr/lib/libarchive[^/]*[.]dylib' | head -n 1 || true)"
-          if [ -z "$MEMBER" ]; then
-            echo "No iOS libarchive dylib found in bootstrap_1900.tar.zst"
-            exit 1
-          fi
-          zstd -dc "$BOOTSTRAP" | tar -xf - -C "$DEST" "$MEMBER"
-          LIB="$(find "$DEST" -name 'libarchive*.dylib' -type f -print -quit)"
+          cd "$DEST"
+
+          BASE_URL="https://apt.procurs.us/pool/main/iphoneos-arm64-rootless/1900/libarchive"
+          curl -fL --retry 3 "$BASE_URL/libarchive13_3.7.2_iphoneos-arm64.deb" -o libarchive13.deb
+          curl -fL --retry 3 "$BASE_URL/libarchive-dev_3.7.2_iphoneos-arm64.deb" -o libarchive-dev.deb
+
+          mkdir runtime dev
+          (cd runtime && ar -x ../libarchive13.deb && tar -xf data.tar.xz)
+          (cd dev && ar -x ../libarchive-dev.deb && tar -xf data.tar.xz)
+
+          LIB="$(find "$DEST/runtime" -name 'libarchive*.dylib' -type f -print -quit)"
           if [ -z "$LIB" ]; then
-            echo "Failed to extract iOS libarchive"
+            echo "libarchive runtime package did not contain a dylib"
+            find "$DEST/runtime" -type f
             exit 1
           fi
+
+          DEV_LINK="$(find "$DEST/dev" -name 'libarchive*.dylib' -type l -print -quit || true)"
+          if [ -n "$DEV_LINK" ]; then
+            cp -P "$DEV_LINK" "$(dirname "$LIB")/"
+          fi
+          cp -R "$DEST/dev/usr/include/." "$DEST/runtime/usr/include/" 2>/dev/null || true
+
           echo "IOS_BOOTSTRAP_LIB_DIR=$(dirname "$LIB")" >> "$GITHUB_ENV"
           echo "Using iOS libarchive: $LIB"
           file "$LIB"
