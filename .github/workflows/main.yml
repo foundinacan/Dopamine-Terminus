@@ -120,6 +120,8 @@ jobs:
       - name: Build universal iOS libarchive
         run: |
           set -euo pipefail
+          # Keep host MacPorts headers and libraries out of iOS cross-compilation.
+          unset LIBRARY_PATH CPATH
           DEST="$RUNNER_TEMP/ios-libarchive"
           SRC="$DEST/src"
           SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
@@ -191,6 +193,20 @@ jobs:
           export THEOS="${BASEDIR}/theos"
           # Do not let MacPorts' x86_64 macOS libraries override iOS SDK libraries.
           unset LIBRARY_PATH CPATH
+
+          # Fail early if -lz resolves to a host macOS library instead of the iOS SDK.
+          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          cat > "$RUNNER_TEMP/ios-zlib-check.c" <<'EOF'
+          #include <zlib.h>
+          int ios_zlib_link_check(void) {
+              unsigned char out[64];
+              return (int)compressBound(16) + (int)compress(out, (uLongf[]){sizeof(out)}, (const Bytef *)"ios-check", 9);
+          }
+          EOF
+          xcrun --sdk iphoneos clang -isysroot "$SDK" -arch arm64 -arch arm64e \
+            -miphoneos-version-min=15.0 -dynamiclib \
+            "$RUNNER_TEMP/ios-zlib-check.c" -lz -o "$RUNNER_TEMP/libios-zlib-check.dylib"
+
           gmake -j$(sysctl -n hw.logicalcpu) NIGHTLY=1
 
       - name: Upload Artifact
