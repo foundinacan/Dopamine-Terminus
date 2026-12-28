@@ -189,6 +189,8 @@ jobs:
           set -x
           export BASEDIR="$(pwd)"
           export THEOS="${BASEDIR}/theos"
+          # Do not let MacPorts' x86_64 macOS libraries override iOS SDK libraries.
+          unset LIBRARY_PATH CPATH
           gmake -j$(sysctl -n hw.logicalcpu) NIGHTLY=1
 
       - name: Upload Artifact
