@@ -49,6 +49,8 @@ jobs:
           echo "/opt/local/sbin" >> "$GITHUB_PATH"
           echo "CPATH=/opt/local/include:${CPATH}" >> "$GITHUB_ENV"
           echo "LIBRARY_PATH=/opt/procursus/lib:/opt/local/lib:${LIBRARY_PATH}" >> "$GITHUB_ENV"
+          echo "PKG_CONFIG_PATH=/opt/local/lib/pkgconfig:/opt/local/share/pkgconfig" >> "$GITHUB_ENV"
+          echo "PKG_CONFIG_LIBDIR=/opt/local/lib/pkgconfig:/opt/local/share/pkgconfig" >> "$GITHUB_ENV"
 
       - name: Install Procursus
         uses: dhinakg/procursus-action@main
@@ -109,61 +111,52 @@ jobs:
             cd Application/Dopamine/Resources
             ./download_bootstraps.sh
 
-      - name: Prepare iOS libarchive
+      - name: Build universal iOS libarchive
         run: |
           set -euo pipefail
           DEST="$RUNNER_TEMP/ios-libarchive"
+          SRC="$DEST/src"
+          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
           mkdir -p "$DEST"
           cd "$DEST"
+          curl -fL --retry 3 https://github.com/libarchive/libarchive/releases/download/v3.7.2/libarchive-3.7.2.tar.xz -o libarchive.tar.xz
+          mkdir -p "$SRC"
+          tar -xJf libarchive.tar.xz -C "$SRC" --strip-components=1
 
-          BASE_URL="https://apt.procurs.us/pool/main/iphoneos-arm64-rootless/1900/libarchive"
-          curl -fL --retry 3 "$BASE_URL/libarchive13_3.7.2_iphoneos-arm64.deb" -o libarchive13.deb
-          curl -fL --retry 3 "$BASE_URL/libarchive-dev_3.7.2_iphoneos-arm64.deb" -o libarchive-dev.deb
+          for ARCH in arm64 arm64e; do
+            cmake -S "$SRC" -B "$DEST/build-$ARCH" \
+              -DCMAKE_SYSTEM_NAME=iOS \
+              -DCMAKE_OSX_SYSROOT="$SDK" \
+              -DCMAKE_OSX_ARCHITECTURES="$ARCH" \
+              -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 \
+              -DCMAKE_BUILD_TYPE=Release \
+              -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+              -DBUILD_SHARED_LIBS=OFF \
+              -DENABLE_TEST=OFF \
+              -DENABLE_ZLIB=ON \
+              -DENABLE_BZip2=OFF \
+              -DENABLE_LZMA=OFF \
+              -DENABLE_LZ4=OFF \
+              -DENABLE_ZSTD=OFF \
+              -DENABLE_OPENSSL=OFF \
+              -DENABLE_LIBXML2=OFF \
+              -DENABLE_EXPAT=OFF \
+              -DENABLE_ICONV=OFF
+            cmake --build "$DEST/build-$ARCH" --config Release --parallel "$(sysctl -n hw.logicalcpu)"
+            cmake --install "$DEST/build-$ARCH" --prefix "$DEST/install-$ARCH"
+            test -f "$DEST/install-$ARCH/lib/libarchive.a"
+            lipo -info "$DEST/install-$ARCH/lib/libarchive.a"
+          done
 
-          mkdir runtime dev
-          extract_deb() {
-            local package="$1"
-            local destination="$2"
-            mkdir -p "$destination"
-            (
-              cd "$destination"
-              ar -x "$package"
-              DATA_ARCHIVE="$(find . -maxdepth 1 -name 'data.tar.*' -print -quit)"
-              if [ -z "$DATA_ARCHIVE" ]; then
-                echo "No data.tar archive found in $package"
-                ar -t "$package"
-                exit 1
-              fi
-              case "$DATA_ARCHIVE" in
-                *.tar.zst) zstd -dc "$DATA_ARCHIVE" | tar -xf - ;;
-                *.tar.xz)  xz -dc "$DATA_ARCHIVE" | tar -xf - ;;
-                *.tar.gz)  gzip -dc "$DATA_ARCHIVE" | tar -xf - ;;
-                *.tar)     tar -xf "$DATA_ARCHIVE" ;;
-                *) echo "Unsupported Debian archive format: $DATA_ARCHIVE"; exit 1 ;;
-              esac
-            )
-          }
-
-          extract_deb "$DEST/libarchive13.deb" "$DEST/runtime"
-          extract_deb "$DEST/libarchive-dev.deb" "$DEST/dev"
-
-          LIB="$(find "$DEST/runtime" -name 'libarchive*.dylib' -type f -print -quit)"
-          if [ -z "$LIB" ]; then
-            echo "libarchive runtime package did not contain a dylib"
-            find "$DEST/runtime" -type f
-            exit 1
-          fi
-
-          DEV_LINK="$(find "$DEST/dev" -name 'libarchive*.dylib' -type l -print -quit || true)"
-          if [ -n "$DEV_LINK" ]; then
-            cp -P "$DEV_LINK" "$(dirname "$LIB")/"
-          fi
-          cp -R "$DEST/dev/usr/include/." "$DEST/runtime/usr/include/" 2>/dev/null || true
-
-          echo "IOS_BOOTSTRAP_LIB_DIR=$(dirname "$LIB")" >> "$GITHUB_ENV"
-          echo "Using iOS libarchive: $LIB"
-          file "$LIB"
-          lipo -info "$LIB"
+          mkdir -p "$DEST/universal/lib" "$DEST/universal/include"
+          lipo -create \
+            "$DEST/install-arm64/lib/libarchive.a" \
+            "$DEST/install-arm64e/lib/libarchive.a" \
+            -output "$DEST/universal/lib/libarchive.a"
+          cp -R "$DEST/install-arm64/include/." "$DEST/universal/include/"
+          echo "IOS_LIBARCHIVE_DIR=$DEST/universal" >> "$GITHUB_ENV"
+          echo "Built universal static libarchive:"
+          lipo -info "$DEST/universal/lib/libarchive.a"
       - name: Build
         run: |
           set -x
