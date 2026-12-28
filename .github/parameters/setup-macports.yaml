@@ -4,3 +4,4 @@ ports:
   - name: gmake
   - name: libarchive
   - name: openssl
+  - name: zstd
