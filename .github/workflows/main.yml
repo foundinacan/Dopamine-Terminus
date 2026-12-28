@@ -124,13 +124,15 @@ jobs:
           tar -xJf libarchive.tar.xz -C "$SRC" --strip-components=1
 
           for ARCH in arm64 arm64e; do
-            cmake -S "$SRC" -B "$DEST/build-$ARCH" \
+            cmake -G Xcode -S "$SRC" -B "$DEST/build-$ARCH" \
               -DCMAKE_SYSTEM_NAME=iOS \
               -DCMAKE_OSX_SYSROOT="$SDK" \
               -DCMAKE_OSX_ARCHITECTURES="$ARCH" \
               -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 \
               -DCMAKE_BUILD_TYPE=Release \
               -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+              -DCMAKE_XCODE_ATTRIBUTE_ONLY_ACTIVE_ARCH=NO \
+              -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED=NO \
               -DBUILD_SHARED_LIBS=OFF \
               -DENABLE_TEST=OFF \
               -DENABLE_ZLIB=ON \
